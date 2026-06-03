@@ -39,7 +39,8 @@ minetest.register_craft({
 			{"default:apple","mesecons_detector:object_detector_off","default:apple"},
 			{"","default:apple",""}}
 })
-
+core.register_alias("moremesecons_playerkiller:playerkiller", "air")
+--[[
 minetest.register_node("moremesecons_playerkiller:playerkiller", {
 	description = "Player Killer",
 	tiles = {"moremesecons_playerkiller_top.png", "moremesecons_playerkiller_top.png", "moremesecons_playerkiller_side.png"},
@@ -60,3 +61,4 @@ minetest.register_node("moremesecons_playerkiller:playerkiller", {
 	end,
 	sounds = default.node_sound_stone_defaults(),
 })
+]]
