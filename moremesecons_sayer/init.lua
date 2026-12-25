@@ -15,7 +15,7 @@ local function sayer_send(pos, show_pos, name, message, max_distance)
         full_message = full_message .. " at " .. core.pos_to_string(pos)
     end
 
-    full_message = full_message .. " says: " .. message
+    full_message = full_message .. " :: " .. message
 
     for _, player in pairs(core.get_connected_players()) do
         if vector.distance(pos, player:getpos()) <= max_distance then
