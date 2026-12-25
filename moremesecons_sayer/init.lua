@@ -54,6 +54,46 @@ local function get_formspec(show_coords)
     return formspec
 end
 
+local doc_formspec = [[
+	formspec_version[6]
+	size[8,7]
+	textarea[0.4,0.4;7.2,6.2;;DOCUMENTATION;DIGILINES
+	ACTIVATE
+	Send the string:
+	"activate"
+	Sends saved message to chat.
+
+	SET
+	Send a table:
+	{
+	type = "set",
+	name = "Sayer",
+	message = "Hello!",
+	show_pos = true,
+	max_distance = 15
+	}
+	Updates saved settings. All fields are optional.
+
+	SEND
+	Send a table:
+	{
+	type = "send",
+	name = "Sayer",
+	message = "Hello!"
+	}
+	Sends a message to chat with the following fields, using saved fields if any are invalid.
+
+	FIELDS
+	name: Speaker name (string)
+	message: Message text (string)
+	show_pos: Show coordinates (boolean)
+	max_distance: Broadcast range (number, 1-50)
+
+	Default name: Sayer
+	Default distance: 8
+	Maximum distance: 50]
+]]
+
 local function digilines_action(pos, node, channel, msg)
     local meta = core.get_meta(pos)
 
@@ -167,6 +207,10 @@ core.register_node("moremesecons_sayer:sayer", {
             local show_pos = meta:get_int("show_pos") == 1
             meta:set_string("formspec", get_formspec(show_pos))
         end
+
+		if fields.documentation then
+			core.show_formspec(player:get_player_name(), "moremesecons_sayer:doc", doc_formspec)
+		end
     end,
 
     mesecons = {
