@@ -1,123 +1,191 @@
-local use_speech_dispatcher = moremesecons.setting("sayer", "use_speech_dispatcher", true)
+--constants, i will set up settings later
+local SAYER_MAX_DIST = 50
 
-local popen, execute = io.popen, os.execute
-if use_speech_dispatcher then
-	if not minetest.is_singleplayer() then
-		minetest.log("warning", "[moremesecons_sayer] use_speech_dispatcher = true, but the speech dispatcher can only be used in singleplayer")
-		use_speech_dispatcher = false
-	else
-		local ie = {}
-		if minetest.request_insecure_environment then
-			ie = minetest.request_insecure_environment()
-		end
-		if not ie then
-			minetest.log("warning", "[moremesecons_sayer] This mod needs access to insecure functions in order to use the speech dispatcher. Please add the moremesecons_sayer mod to your secure.trusted_mods settings or disable the speech dispatcher.")
-			use_speech_dispatcher = false
-		else
-			popen = ie.io.popen
-			execute = ie.os.execute
-		end
-	end
-
-	if use_speech_dispatcher then
-		if popen("if hash spd-say 2>/dev/null; then printf yes; fi"):read("*all") ~= "yes" then
-			minetest.log("warning", "[moremesecons_sayer] use_speech_dispatcher = true, but it seems the speech dispatcher isn't installed on your system")
-			use_speech_dispatcher = false
-		end
-	end
+local function is_valid_distance(distance)
+    return type(distance) == "number"
+        and distance == distance
+        and distance ~= math.huge
+        and distance ~= -math.huge
 end
 
-local sayer_activate
-if use_speech_dispatcher then
-	minetest.log("info", "[moremesecons_sayer] using speech dispatcher")
-	local tab = {
-		"spd-say",
-		nil,
-		""
-	}
-	local language = minetest.settings:get("language") or "en"
-	if language ~= "en" then
-		tab[3] = "-l "..language
-	end
+local function sayer_send(pos, show_pos, name, message, max_distance)
+    local full_message = name
 
-	function sayer_activate(pos)
-		local MAX_DISTANCE = moremesecons.setting("sayer", "max_distance", 8, 1) ^ 2
+    if show_pos then
+        full_message = full_message .. " at " .. core.pos_to_string(pos)
+    end
 
-		local text = minetest.get_meta(pos):get_string("text")
-		if text == "" then
-			-- nothing to say
-			return
-		end
-		if string.find(text, '"') then
-			text = "So, singleplayer, you want to use me to execute commands? Writing quotes is not allowed!"
-		end
-		tab[2] = '"'..text..'"'
-		local ppos = minetest.get_player_by_name("singleplayer"):getpos()
-		ppos.y = ppos.y+1.625 -- camera position (without bobbing)
-		-- that here's just 1 volume means that it's mono
-		local volume = math.floor(-100*(
-			1-MAX_DISTANCE/vector.distance(pos, ppos)^2
-		+0.5))
-		if volume <= -100 then
-			-- nothing to hear
-			return
-		end
-		if volume > 0 then
-			--volume = "+"..math.min(100, volume)
-			-- volume bigger 0 somehow isn't louder, it rather tries to scream
-			volume = "+"..math.min(100, math.floor(volume/(MAX_DISTANCE-1)+0.5))
-		end
-		if volume == 0 then
-			tab[4] = nil
-		else
-			tab[4] = "-i "..volume
-		end
-		execute(table.concat(tab, " "))
-	end
-else
-	function sayer_activate(pos)
-		local MAX_DISTANCE = moremesecons.setting("sayer", "max_distance", 8, 1)
+    full_message = full_message .. " says: " .. message
 
-		local tab = {
-			"Sayer at pos",
-			nil,
-			"says : "..minetest.get_meta(pos):get_string("text")
-		}
-		for _,player in pairs(minetest.get_connected_players()) do
-			if vector.distance(pos, player:getpos()) <= MAX_DISTANCE then
-				tab[2] = minetest.pos_to_string(pos)
-				minetest.chat_send_player(player:get_player_name(), table.concat(tab, " "))
-			end
-		end
-	end
+    for _, player in pairs(core.get_connected_players()) do
+        if vector.distance(pos, player:getpos()) <= max_distance then
+            core.chat_send_player(player:get_player_name(), full_message)
+        end
+    end
 end
 
-minetest.register_node("moremesecons_sayer:sayer", {
-	description = "sayer",
-	tiles = {"mesecons_noteblock.png", "default_wood.png"},
-	drawtype = "nodebox",
-	paramtype = "light",
-	node_box = {
-		type = "fixed",
-		fixed = {-0.5, -0.5, -0.5, 0.5, 0, 0.5},
-	},
-	groups = {dig_immediate = 2},
-	on_construct = function(pos)
-		minetest.get_meta(pos):set_string("formspec", "field[text;text;${text}]")
-	end,
-	on_receive_fields = function(pos, _, fields, player)
-		if fields.text
-		and not minetest.is_protected(pos, player:get_player_name()) then
-			minetest.get_meta(pos):set_string("text", fields.text)
-		end
-	end,
-	mesecons = {effector = {
-		action_on = sayer_activate
-	}}
+local function sayer_activate(pos)
+    local meta = core.get_meta(pos)
+
+    local show_pos = meta:get_int("show_pos") == 1
+    local name = meta:get_string("name") ~= "" and meta:get_string("name") or "Sayer"
+    local message = meta:get_string("text")
+    local max_distance = meta:get_int("max_distance") ~= 0 and meta:get_int("max_distance") or 8
+
+    sayer_send(pos, show_pos, name, message, max_distance)
+end
+
+--made with https://luk3yx.gitlab.io/minetest-formspec-editor/
+local function get_formspec(show_coords)
+    show_coords = tostring(show_coords == true)
+
+    local formspec = [[
+        formspec_version[6]
+        size[8,5.5]
+        field[0.4,0.6;7,0.8;name;Sayer name;${name}]
+        field[0.4,1.9;7,0.8;text;Message;${text}]
+        checkbox[3.9,3.4;show_pos;Show coordinates;]] .. show_coords .. [[]
+        field[0.4,3.2;3,0.6;max_distance;Maximum distance;${max_distance}]
+        button_exit[3.6,4.2;1.3,0.7;save;Save]
+        field[0.4,4.3;3,0.6;channel;Channel;${channel}]
+        button_exit[5.1,4.2;2.7,0.7;documentation;Documentation]
+    ]]
+
+    return formspec
+end
+
+local function digilines_action(pos, node, channel, msg)
+    local meta = core.get_meta(pos)
+
+    if channel ~= meta:get_string("channel") then
+        return
+    end
+
+	--mimick pipeworks
+    if msg == "activate" then
+        sayer_activate(pos)
+	--the table stuff
+    elseif type(msg) == "table" then
+        if msg.type == "set" then
+			--did i go overkill here
+            if type(msg.name) == "string" then
+                meta:set_string("name", msg.name)
+            end
+
+            if type(msg.message) == "string" then
+                meta:set_string("text", msg.message)
+            end
+
+            if type(msg.show_pos) == "boolean" then
+                meta:set_int("show_pos", msg.show_pos and 1 or 0)
+            end
+
+            if msg.max_distance ~= nil then
+                local distance = msg.max_distance
+
+                if is_valid_distance(distance) then
+                    distance = math.floor(math.max(1, math.min(distance, SAYER_MAX_DIST)))
+                    meta:set_int("max_distance", distance)
+                end
+            end
+
+        elseif msg.type == "send" then
+            local name = msg.name or meta:get_string("name")
+            local message = msg.message or meta:get_string("text")
+            local show_pos = msg.show_pos
+            local max_distance = msg.max_distance
+
+            if show_pos == nil or type(show_pos) ~= "boolean" then
+                show_pos = meta:get_int("show_pos") == 1
+            end
+
+            if not is_valid_distance(max_distance) then
+                max_distance = meta:get_int("max_distance")
+            end
+
+            if max_distance <= 0 then
+                max_distance = 8
+            end
+
+            max_distance = math.floor(math.max(1, math.min(max_distance, SAYER_MAX_DIST)))
+
+            if type(name) ~= "string" or type(message) ~= "string" then
+                return
+            end
+
+            if name == "" then
+                name = "Sayer"
+            end
+
+            sayer_send(pos, show_pos, name, message, max_distance)
+        end
+    end
+end
+
+core.register_node("moremesecons_sayer:sayer", {
+    description = "sayer",
+    tiles = {"mesecons_noteblock.png", "default_wood.png"},
+    drawtype = "nodebox",
+    paramtype = "light",
+    node_box = {
+        type = "fixed",
+        fixed = {-0.5, -0.5, -0.5, 0.5, 0, 0.5},
+    },
+    groups = {dig_immediate = 2},
+
+    on_construct = function(pos)
+        local meta = core.get_meta(pos)
+
+        meta:set_string("name", "Sayer")
+        meta:set_string("text", "")
+        meta:set_int("show_pos", 1)
+        meta:set_int("max_distance", 8)
+        meta:set_string("channel", "")
+        meta:set_string("formspec", get_formspec(true))
+    end,
+
+    on_receive_fields = function(pos, _, fields, player)
+        if core.is_protected(pos, player:get_player_name()) then
+            return
+        end
+
+        local meta = core.get_meta(pos)
+
+        if fields.show_pos then
+            meta:set_int("show_pos", fields.show_pos == "true" and 1 or 0)
+        end
+
+        if fields.save then
+            local distance = tonumber(fields.max_distance) or 8
+            distance = math.floor(math.max(1, math.min(distance, SAYER_MAX_DIST)))
+
+            meta:set_string("name", fields.name or "")
+            meta:set_string("text", fields.text or "")
+            meta:set_int("max_distance", distance)
+            meta:set_string("channel", fields.channel or "")
+
+            local show_pos = meta:get_int("show_pos") == 1
+            meta:set_string("formspec", get_formspec(show_pos))
+        end
+    end,
+
+    mesecons = {
+        effector = {
+            action_on = sayer_activate
+        }
+    },
+
+    digilines = {
+        effector = {
+            action = digilines_action
+        }
+    }
 })
 
-minetest.register_craft({
-	output = "moremesecons_sayer:sayer 2",
-	recipe = {{"mesecons_luacontroller:luacontroller0000", "mesecons_noteblock:noteblock"},
-		{"group:wood", "group:wood"}}
+core.register_craft({
+    output = "moremesecons_sayer:sayer 2",
+    recipe = {
+        {"mesecons_luacontroller:luacontroller0000", "mesecons_noteblock:noteblock"},
+        {"group:wood", "group:wood"}
+    }
 })

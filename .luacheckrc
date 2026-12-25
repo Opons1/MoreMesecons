@@ -1,9 +1,12 @@
-read_globals = {
+globals = {
 	-- Defined by Luanti
-	"minetest", "vector", "PseudoRandom", "VoxelArea", "table", "ItemStack",
+	"minetest", "core", "vector", "PseudoRandom", "VoxelArea", "table", "ItemStack",
 
 	-- Mods
-	"digiline", "default", "creative", "mesecon"
+	"digiline", "default", "creative", "mesecon",
+
+	--other
+	"globals", "files", "ignore"
 }
 files.moremesecons_utils = {globals = {"moremesecons"}}
 local utils_depender = {"adjustable_blinkyplant", "adjustable_player_detector",
